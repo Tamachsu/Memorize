@@ -7,8 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -85,7 +85,7 @@ fun MemorizeApp(viewModel: MainViewModel) {
                     onClick = { viewModel.setAppMode(AppMode.MEMORY_MODE) }
                 )
                 NavigationBarItem(
-                    icon = { Icon(Icons.Default.List, contentDescription = "Caderno de Recordações") },
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Caderno de Recordações") },
                     label = { Text("Recordações") },
                     selected = appMode == AppMode.VISIT_NOTEBOOK,
                     onClick = { viewModel.setAppMode(AppMode.VISIT_NOTEBOOK) }
@@ -158,7 +158,8 @@ fun MemorizeApp(viewModel: MainViewModel) {
                     VisitNotebookContent(
                         visitRecords = visitRecords,
                         textColor = textColor,
-                        cardColor = cardColor
+                        cardColor = cardColor,
+                        onClearHistory = { viewModel.clearVisitHistory() }
                     )
                 }
             }
@@ -325,16 +326,30 @@ fun MemoryModeContent(
 fun VisitNotebookContent(
     visitRecords: List<VisitRecord>,
     textColor: Color,
-    cardColor: Color
+    cardColor: Color,
+    onClearHistory: () -> Unit
 ) {
+    val dateFormat = remember { java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()) }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = "📖 Caderno de Recordações (Histórico de Visitas)",
-            color = textColor,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "📖 Caderno de Recordações",
+                color = textColor,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (visitRecords.isNotEmpty()) {
+                TextButton(onClick = onClearHistory) {
+                    Text("Limpar", color = Color(0xFFFF3B30), fontSize = 14.sp)
+                }
+            }
+        }
 
         if (visitRecords.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -343,14 +358,35 @@ fun VisitNotebookContent(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(visitRecords) { record ->
+                    val formattedDate = dateFormat.format(java.util.Date(record.timestamp))
                     Card(
                         colors = CardDefaults.cardColors(containerColor = cardColor),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text(text = record.pointTitle, color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = record.pointTitle,
+                                    color = textColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = formattedDate,
+                                    color = textColor.copy(alpha = 0.5f),
+                                    fontSize = 12.sp
+                                )
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text(text = "Local: ${record.roomName}", color = textColor.copy(alpha = 0.7f), fontSize = 14.sp)
+                            Text(
+                                text = "Local: ${record.roomName}",
+                                color = textColor.copy(alpha = 0.7f),
+                                fontSize = 14.sp
+                            )
                         }
                     }
                 }

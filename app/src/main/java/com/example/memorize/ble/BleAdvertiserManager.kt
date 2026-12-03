@@ -19,7 +19,12 @@ class BleAdvertiserManager(private val context: Context) {
     private val bluetoothManager: BluetoothManager? =
         context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
-    private val bluetoothLeAdvertiser: BluetoothLeAdvertiser? = bluetoothAdapter?.bluetoothLeAdvertiser
+    private val bluetoothLeAdvertiser: BluetoothLeAdvertiser?
+        get() = try {
+            bluetoothAdapter?.bluetoothLeAdvertiser
+        } catch (_: SecurityException) {
+            null
+        }
 
     private var advertiseCallback: AdvertiseCallback? = null
 
@@ -38,7 +43,8 @@ class BleAdvertiserManager(private val context: Context) {
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        if (!hasAdvertisePermission() || bluetoothAdapter?.isEnabled != true || bluetoothLeAdvertiser == null) {
+        val advertiser = bluetoothLeAdvertiser
+        if (!hasAdvertisePermission() || bluetoothAdapter?.isEnabled != true || advertiser == null) {
             onError("Bluetooth advertising not supported or permissions not granted.")
             return
         }
@@ -74,13 +80,15 @@ class BleAdvertiserManager(private val context: Context) {
             }
         }
 
-        bluetoothLeAdvertiser.startAdvertising(settings, data, advertiseCallback)
+        advertiser.startAdvertising(settings, data, advertiseCallback)
     }
 
     @SuppressLint("MissingPermission")
     fun stopAdvertising() {
-        if (bluetoothAdapter?.isEnabled == true && bluetoothLeAdvertiser != null && advertiseCallback != null) {
-            bluetoothLeAdvertiser.stopAdvertising(advertiseCallback)
+        val advertiser = bluetoothLeAdvertiser
+        val callback = advertiseCallback
+        if (bluetoothAdapter?.isEnabled == true && advertiser != null && callback != null) {
+            advertiser.stopAdvertising(callback)
             advertiseCallback = null
         }
     }

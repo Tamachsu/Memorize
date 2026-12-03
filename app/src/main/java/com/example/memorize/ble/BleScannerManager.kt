@@ -39,7 +39,12 @@ class BleScannerManager(private val context: Context) {
     private val bluetoothManager: BluetoothManager? =
         context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
-    private val bluetoothLeScanner: BluetoothLeScanner? = bluetoothAdapter?.bluetoothLeScanner
+    private val bluetoothLeScanner: BluetoothLeScanner?
+        get() = try {
+            bluetoothAdapter?.bluetoothLeScanner
+        } catch (_: SecurityException) {
+            null
+        }
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
@@ -89,7 +94,8 @@ class BleScannerManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun startScan(): Boolean {
-        if (!hasPermissions() || bluetoothAdapter?.isEnabled != true || bluetoothLeScanner == null) {
+        val scanner = bluetoothLeScanner
+        if (!hasPermissions() || bluetoothAdapter?.isEnabled != true || scanner == null) {
             return false
         }
 
@@ -99,17 +105,18 @@ class BleScannerManager(private val context: Context) {
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
 
-        bluetoothLeScanner.startScan(null, settings, scanCallback)
+        scanner.startScan(null, settings, scanCallback)
         _isScanning.value = true
         return true
     }
 
     @SuppressLint("MissingPermission")
     fun stopScan() {
-        if (!_isScanning.value || bluetoothAdapter?.isEnabled != true || bluetoothLeScanner == null) {
+        val scanner = bluetoothLeScanner
+        if (!_isScanning.value || bluetoothAdapter?.isEnabled != true || scanner == null) {
             return
         }
-        bluetoothLeScanner.stopScan(scanCallback)
+        scanner.stopScan(scanCallback)
         _isScanning.value = false
     }
 

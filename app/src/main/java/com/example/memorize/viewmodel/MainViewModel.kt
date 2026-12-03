@@ -26,7 +26,7 @@ enum class AppMode {
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val db = MemorizeDatabase.getDatabase(application, viewModelScope)
+    private val db = MemorizeDatabase.getDatabase(application)
     private val culturalPointDao = db.culturalPointDao()
     private val visitRecordDao = db.visitRecordDao()
 
@@ -147,6 +147,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _statusMessage.value = "Erro ao iniciar emissor: $err"
                 }
             )
+        }
+    }
+
+    fun clearVisitHistory() {
+        viewModelScope.launch {
+            visitRecordDao.clearAll()
+            vibrationManager.vibrateClick()
         }
     }
 
