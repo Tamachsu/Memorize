@@ -21,7 +21,8 @@ import kotlinx.coroutines.launch
 enum class AppMode {
     BLIND_MODE,        // Modo Invisuais (Audio & Accessibility focus)
     MEMORY_MODE,       // Modo Alzheimer / Memória (Reminiscence cards & Clean view)
-    VISIT_NOTEBOOK     // Caderno de Recordações (History)
+    VISIT_NOTEBOOK,    // Caderno de Recordações (History)
+    BEACON_EMITTER     // Modo Emissor / Beacon
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -42,10 +43,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentExhibit = MutableStateFlow<CulturalPoint?>(null)
     val currentExhibit: StateFlow<CulturalPoint?> = _currentExhibit.asStateFlow()
 
+    private val _broadcastExhibit = MutableStateFlow<CulturalPoint?>(null)
+    val broadcastExhibit: StateFlow<CulturalPoint?> = _broadcastExhibit.asStateFlow()
+
     private val _isAdvertising = MutableStateFlow(false)
     val isAdvertising: StateFlow<Boolean> = _isAdvertising.asStateFlow()
 
-    private val _statusMessage = MutableStateFlow("Procurando pontos culturais por proximidade...")
+    private val _statusMessage = MutableStateFlow("A Procurar...")
     val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
 
     val bleScanner = BleScannerManager(application)
@@ -54,7 +58,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val vibrationManager = VibrationManager(application)
 
     init {
-        // Observar beacons detetados e cruzar com a base de dados Room
         viewModelScope.launch {
             bleScanner.detectedBeacons.collect { beacons ->
                 matchBeaconWithDatabase(beacons)
@@ -67,34 +70,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         vibrationManager.vibrateClick()
     }
 
+    fun setBroadcastExhibit(point: CulturalPoint) {
+        _broadcastExhibit.value = point
+        vibrationManager.vibrateClick()
+    }
+
     private fun matchBeaconWithDatabase(beacons: List<BeaconInfo>) {
-        if (beacons.isEmpty()) return
+        if (beacons.isEmpty()) {
+            _currentExhibit.value = null
+            _statusMessage.value = "A Procurar..."
+            return
+        }
+
         val closest = beacons.first() // Maior RSSI
 
         viewModelScope.launch {
-            // Tentar encontrar ponto cultural pelo UUID/Major/Minor ou UUID genérico
             val points = allCulturalPoints.value
-            val matched = points.firstOrNull { point ->
-                closest.scanRecordBytes != null || closest.deviceName?.contains("Memorize") == true
-            } ?: points.firstOrNull() // Fallback para demonstração se houver beacons na sala
+            // Procurar correspondência exata por Major e Minor sem fallback estático
+            val matched = if (closest.major != 0 && closest.minor != 0) {
+                culturalPointDao.getByBeacon(
+                    uuid = "0000FEAA-0000-1000-8000-00805F9B34FB",
+                    major = closest.major,
+                    minor = closest.minor
+                ) ?: points.firstOrNull { it.major == closest.major && it.minor == closest.minor }
+            } else {
+                null
+            }
 
-            if (matched != null && _currentExhibit.value?.id != matched.id) {
-                _currentExhibit.value = matched
-                _statusMessage.value = "Detetado: ${matched.title} (${matched.roomName})"
+            if (matched != null) {
+                if (_currentExhibit.value?.id != matched.id) {
+                    _currentExhibit.value = matched
+                    _statusMessage.value = "Detetado: ${matched.title} (${matched.roomName})"
 
-                // Feedback tátil e TTS automático (Modo Invisuais ou Geral)
-                vibrationManager.vibrateExhibitDetected()
-                val textToSpeak = "${matched.roomName}. ${matched.audioDescription}"
-                ttsManager.speak(textToSpeak)
+                    vibrationManager.vibrateExhibitDetected()
+                    val textToSpeak = "${matched.roomName}. ${matched.audioDescription}"
+                    ttsManager.speak(textToSpeak)
 
-                // Guardar no Caderno de Recordações
-                visitRecordDao.insert(
-                    VisitRecord(
-                        culturalPointId = matched.id,
-                        pointTitle = matched.title,
-                        roomName = matched.roomName
+                    visitRecordDao.insert(
+                        VisitRecord(
+                            culturalPointId = matched.id,
+                            pointTitle = matched.title,
+                            roomName = matched.roomName
+                        )
                     )
-                )
+                }
+            } else {
+                // Se nenhum beacon válido foi correspondido, mostrar "A Procurar" e não fixar item estático
+                _currentExhibit.value = null
+                _statusMessage.value = "A Procurar..."
             }
         }
     }
@@ -104,6 +127,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         vibrationManager.vibrateClick()
         val text = "${point.roomName}. ${point.audioDescription}"
         ttsManager.speak(text)
+
+        viewModelScope.launch {
+            visitRecordDao.insert(
+                VisitRecord(
+                    culturalPointId = point.id,
+                    pointTitle = point.title,
+                    roomName = point.roomName
+                )
+            )
+        }
     }
 
     fun repeatAudio() {
@@ -120,10 +153,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (bleScanner.isScanning.value) {
             bleScanner.stopScan()
             _statusMessage.value = "Busca de proximidade pausada."
+            _currentExhibit.value = null
         } else {
             val started = bleScanner.startScan()
             if (started) {
-                _statusMessage.value = "A procurar sinais BLE de proximidade..."
+                _statusMessage.value = "A Procurar..."
                 vibrationManager.vibrateAlert()
             } else {
                 _statusMessage.value = "Erro: Verifique permissões de Bluetooth e Localização."
@@ -131,29 +165,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleAdvertising() {
+    fun toggleAdvertising(major: Int = 1, minor: Int = 101) {
         if (_isAdvertising.value) {
             bleAdvertiser.stopAdvertising()
             _isAdvertising.value = false
             _statusMessage.value = "Emissor de teste desligado."
         } else {
             bleAdvertiser.startAdvertising(
+                major = major,
+                minor = minor,
                 onSuccess = {
                     _isAdvertising.value = true
-                    _statusMessage.value = "Emissor ativo! A simular beacon cultural..."
+                    _statusMessage.value = "Emissor ativo (Major: $major, Minor: $minor)..."
                     vibrationManager.vibrateAlert()
                 },
                 onError = { err ->
                     _statusMessage.value = "Erro ao iniciar emissor: $err"
                 }
             )
-        }
-    }
-
-    fun clearVisitHistory() {
-        viewModelScope.launch {
-            visitRecordDao.clearAll()
-            vibrationManager.vibrateClick()
         }
     }
 

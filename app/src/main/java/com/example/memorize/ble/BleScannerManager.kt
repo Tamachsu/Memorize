@@ -20,6 +20,8 @@ data class BeaconInfo(
     val deviceName: String?,
     val macAddress: String,
     val rssi: Int,
+    val major: Int,
+    val minor: Int,
     val scanRecordBytes: ByteArray?
 ) {
     override fun equals(other: Any?): Boolean {
@@ -39,12 +41,7 @@ class BleScannerManager(private val context: Context) {
     private val bluetoothManager: BluetoothManager? =
         context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
-    private val bluetoothLeScanner: BluetoothLeScanner?
-        get() = try {
-            bluetoothAdapter?.bluetoothLeScanner
-        } catch (_: SecurityException) {
-            null
-        }
+    private val bluetoothLeScanner: BluetoothLeScanner? = bluetoothAdapter?.bluetoothLeScanner
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
@@ -59,10 +56,22 @@ class BleScannerManager(private val context: Context) {
             val device = result.device
             val rssi = result.rssi
             val record = result.scanRecord
+
+            // Extrair Major e Minor dos dados do fabricante (0x004C)
+            val manufacturerData = record?.getManufacturerSpecificData(0x004C)
+            var major = 0
+            var minor = 0
+            if (manufacturerData != null && manufacturerData.size >= 4) {
+                major = ((manufacturerData[0].toInt() and 0xFF) shl 8) or (manufacturerData[1].toInt() and 0xFF)
+                minor = ((manufacturerData[2].toInt() and 0xFF) shl 8) or (manufacturerData[3].toInt() and 0xFF)
+            }
+
             val beaconInfo = BeaconInfo(
                 deviceName = device.name ?: record?.deviceName,
                 macAddress = device.address,
                 rssi = rssi,
+                major = major,
+                minor = minor,
                 scanRecordBytes = record?.bytes
             )
 
@@ -94,8 +103,7 @@ class BleScannerManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun startScan(): Boolean {
-        val scanner = bluetoothLeScanner
-        if (!hasPermissions() || bluetoothAdapter?.isEnabled != true || scanner == null) {
+        if (!hasPermissions() || bluetoothAdapter?.isEnabled != true || bluetoothLeScanner == null) {
             return false
         }
 
@@ -105,18 +113,17 @@ class BleScannerManager(private val context: Context) {
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
 
-        scanner.startScan(null, settings, scanCallback)
+        bluetoothLeScanner.startScan(null, settings, scanCallback)
         _isScanning.value = true
         return true
     }
 
     @SuppressLint("MissingPermission")
     fun stopScan() {
-        val scanner = bluetoothLeScanner
-        if (!_isScanning.value || bluetoothAdapter?.isEnabled != true || scanner == null) {
+        if (!_isScanning.value || bluetoothAdapter?.isEnabled != true || bluetoothLeScanner == null) {
             return
         }
-        scanner.stopScan(scanCallback)
+        bluetoothLeScanner.stopScan(scanCallback)
         _isScanning.value = false
     }
 

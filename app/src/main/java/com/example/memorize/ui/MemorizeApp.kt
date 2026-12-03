@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,13 +30,13 @@ import com.example.memorize.viewmodel.MainViewModel
 fun MemorizeApp(viewModel: MainViewModel) {
     val appMode by viewModel.appMode.collectAsState()
     val currentExhibit by viewModel.currentExhibit.collectAsState()
+    val broadcastExhibit by viewModel.broadcastExhibit.collectAsState()
     val culturalPoints by viewModel.allCulturalPoints.collectAsState()
     val visitRecords by viewModel.allVisits.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
     val isScanning by viewModel.bleScanner.isScanning.collectAsState()
     val isAdvertising by viewModel.isAdvertising.collectAsState()
 
-    // Cores de alto contraste para acessibilidade
     val isBlindMode = appMode == AppMode.BLIND_MODE
     val backgroundColor = if (isBlindMode) Color(0xFF000000) else Color(0xFFF5F5F7)
     val cardColor = if (isBlindMode) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
@@ -54,18 +55,7 @@ fun MemorizeApp(viewModel: MainViewModel) {
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = if (isBlindMode) Color(0xFF121212) else Color(0xFFE9EEF4)
-                ),
-                actions = {
-                    Button(
-                        onClick = { viewModel.toggleAdvertising() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isAdvertising) Color(0xFF34C759) else Color(0xFF8E8E93)
-                        ),
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        Text(if (isAdvertising) "Emissor ON" else "Simular Beacon", fontSize = 12.sp)
-                    }
-                }
+                )
             )
         },
         bottomBar = {
@@ -74,21 +64,27 @@ fun MemorizeApp(viewModel: MainViewModel) {
             ) {
                 NavigationBarItem(
                     icon = { Icon(Icons.Default.Home, contentDescription = "Modo Invisuais") },
-                    label = { Text("Modo Invisuais") },
+                    label = { Text("Invisuais", fontSize = 11.sp) },
                     selected = appMode == AppMode.BLIND_MODE,
                     onClick = { viewModel.setAppMode(AppMode.BLIND_MODE) }
                 )
                 NavigationBarItem(
                     icon = { Icon(Icons.Default.Star, contentDescription = "Modo Memória") },
-                    label = { Text("Modo Memória") },
+                    label = { Text("Memória", fontSize = 11.sp) },
                     selected = appMode == AppMode.MEMORY_MODE,
                     onClick = { viewModel.setAppMode(AppMode.MEMORY_MODE) }
                 )
                 NavigationBarItem(
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Caderno de Recordações") },
-                    label = { Text("Recordações") },
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Recordações") },
+                    label = { Text("Histórico", fontSize = 11.sp) },
                     selected = appMode == AppMode.VISIT_NOTEBOOK,
                     onClick = { viewModel.setAppMode(AppMode.VISIT_NOTEBOOK) }
+                )
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.Share, contentDescription = "Modo Emissor") },
+                    label = { Text("Emissor", fontSize = 11.sp) },
+                    selected = appMode == AppMode.BEACON_EMITTER,
+                    onClick = { viewModel.setAppMode(AppMode.BEACON_EMITTER) }
                 )
             }
         }
@@ -101,32 +97,34 @@ fun MemorizeApp(viewModel: MainViewModel) {
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Barra de Estado BLE
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardColor),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            // Barra de Estado BLE (apenas nos modos de recetor)
+            if (appMode != AppMode.BEACON_EMITTER) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = cardColor),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = statusMessage,
-                            color = textColor,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Button(
-                        onClick = { viewModel.toggleScanning() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isScanning) Color(0xFFFF3B30) else accentColor
-                        )
+                    Row(
+                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(if (isScanning) "Parar Busca" else "Iniciar Busca")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = statusMessage,
+                                color = textColor,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Button(
+                            onClick = { viewModel.toggleScanning() },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isScanning) Color(0xFFFF3B30) else accentColor
+                            )
+                        ) {
+                            Text(if (isScanning) "Parar Busca" else "Iniciar Busca")
+                        }
                     }
                 }
             }
@@ -158,8 +156,24 @@ fun MemorizeApp(viewModel: MainViewModel) {
                     VisitNotebookContent(
                         visitRecords = visitRecords,
                         textColor = textColor,
+                        cardColor = cardColor
+                    )
+                }
+                AppMode.BEACON_EMITTER -> {
+                    BeaconEmitterContent(
+                        culturalPoints = culturalPoints,
+                        broadcastExhibit = broadcastExhibit,
+                        isAdvertising = isAdvertising,
+                        textColor = textColor,
                         cardColor = cardColor,
-                        onClearHistory = { viewModel.clearVisitHistory() }
+                        accentColor = accentColor,
+                        onSelectExhibit = { viewModel.setBroadcastExhibit(it) },
+                        onToggleAdvertising = {
+                            val exhibit = broadcastExhibit ?: culturalPoints.firstOrNull()
+                            if (exhibit != null) {
+                                viewModel.toggleAdvertising(exhibit.major, exhibit.minor)
+                            }
+                        }
                     )
                 }
             }
@@ -213,9 +227,18 @@ fun BlindModeContent(
                     fontSize = 16.sp,
                     textAlign = TextAlign.Center
                 )
+                if (currentExhibit != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Beacon [Major: ${currentExhibit.major}, Minor: ${currentExhibit.minor}]",
+                        color = accentColor.copy(alpha = 0.8f),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
-                    text = currentExhibit?.audioDescription ?: "A app irá narrar automaticamente os detalhes da obra assim que detetar o sinal de proximidade.",
+                    text = currentExhibit?.audioDescription ?: "A app irá narrar automaticamente os detalhes da obra assim que detetar o sinal de proximidade, ou toque num ponto abaixo para testar.",
                     color = textColor,
                     fontSize = 16.sp,
                     textAlign = TextAlign.Center,
@@ -236,7 +259,7 @@ fun BlindModeContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Text(text = "Pontos na Exposição:", color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(text = "Pontos na Exposição (Toque para simular):", color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         LazyColumn(modifier = Modifier.height(120.dp).fillMaxWidth()) {
             items(culturalPoints) { point ->
                 Row(
@@ -246,7 +269,7 @@ fun BlindModeContent(
                         .padding(8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(point.title, color = textColor, fontSize = 14.sp)
+                    Text("${point.title} (M:${point.major}, m:${point.minor})", color = textColor, fontSize = 14.sp)
                     Text(point.roomName, color = textColor.copy(alpha = 0.6f), fontSize = 12.sp)
                 }
             }
@@ -313,7 +336,7 @@ fun MemoryModeContent(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onSelect(point) }
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(point.title, color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("${point.title} (M:${point.major}, m:${point.minor})", color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(point.roomName, color = textColor.copy(alpha = 0.7f), fontSize = 14.sp)
                     }
                 }
@@ -326,30 +349,16 @@ fun MemoryModeContent(
 fun VisitNotebookContent(
     visitRecords: List<VisitRecord>,
     textColor: Color,
-    cardColor: Color,
-    onClearHistory: () -> Unit
+    cardColor: Color
 ) {
-    val dateFormat = remember { java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()) }
-
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "📖 Caderno de Recordações",
-                color = textColor,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            if (visitRecords.isNotEmpty()) {
-                TextButton(onClick = onClearHistory) {
-                    Text("Limpar", color = Color(0xFFFF3B30), fontSize = 14.sp)
-                }
-            }
-        }
+        Text(
+            text = "📖 Caderno de Recordações (Histórico de Visitas)",
+            color = textColor,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
 
         if (visitRecords.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -358,36 +367,128 @@ fun VisitNotebookContent(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(visitRecords) { record ->
-                    val formattedDate = dateFormat.format(java.util.Date(record.timestamp))
                     Card(
                         colors = CardDefaults.cardColors(containerColor = cardColor),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = record.pointTitle,
-                                    color = textColor,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = formattedDate,
-                                    color = textColor.copy(alpha = 0.5f),
-                                    fontSize = 12.sp
-                                )
-                            }
+                            Text(text = record.pointTitle, color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Local: ${record.roomName}",
-                                color = textColor.copy(alpha = 0.7f),
-                                fontSize = 14.sp
-                            )
+                            Text(text = "Local: ${record.roomName}", color = textColor.copy(alpha = 0.7f), fontSize = 14.sp)
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BeaconEmitterContent(
+    culturalPoints: List<CulturalPoint>,
+    broadcastExhibit: CulturalPoint?,
+    isAdvertising: Boolean,
+    textColor: Color,
+    cardColor: Color,
+    accentColor: Color,
+    onSelectExhibit: (CulturalPoint) -> Unit,
+    onToggleAdvertising: () -> Unit
+) {
+    val selected = broadcastExhibit ?: culturalPoints.firstOrNull()
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = cardColor),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "📡 MODO EMISSOR DE BEACON",
+                    color = accentColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = if (isAdvertising) "A transmitir como:" else "Selecione o que este telemóvel representa:",
+                    color = textColor,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = selected?.title ?: "Nenhum selecionado",
+                    color = textColor,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                if (selected != null) {
+                    Text(
+                        text = "${selected.roomName} (Major: ${selected.major}, Minor: ${selected.minor})",
+                        color = textColor.copy(alpha = 0.7f),
+                        fontSize = 13.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = onToggleAdvertising,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isAdvertising) Color(0xFFFF3B30) else Color(0xFF34C759)
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Text(
+                        text = if (isAdvertising) "Desligar Emissor" else "Iniciar Emissor (Transmitir)",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = "Escolher peça para este Emissor:",
+            color = textColor,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.Start).padding(bottom = 8.dp)
+        )
+
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(culturalPoints) { point ->
+                val isSelected = selected?.id == point.id
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isSelected) accentColor.copy(alpha = 0.2f) else cardColor
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clickable { onSelectExhibit(point) }
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(point.title, color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            if (isSelected) {
+                                Text("✓ SELECIONADO", color = accentColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Sala: ${point.roomName} | Major: ${point.major}, Minor: ${point.minor}", color = textColor.copy(alpha = 0.7f), fontSize = 13.sp)
                     }
                 }
             }

@@ -19,12 +19,7 @@ class BleAdvertiserManager(private val context: Context) {
     private val bluetoothManager: BluetoothManager? =
         context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
-    private val bluetoothLeAdvertiser: BluetoothLeAdvertiser?
-        get() = try {
-            bluetoothAdapter?.bluetoothLeAdvertiser
-        } catch (_: SecurityException) {
-            null
-        }
+    private val bluetoothLeAdvertiser: BluetoothLeAdvertiser? = bluetoothAdapter?.bluetoothLeAdvertiser
 
     private var advertiseCallback: AdvertiseCallback? = null
 
@@ -40,11 +35,12 @@ class BleAdvertiserManager(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun startAdvertising(
         uuidString: String = "0000FEAA-0000-1000-8000-00805F9B34FB",
+        major: Int = 1,
+        minor: Int = 101,
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        val advertiser = bluetoothLeAdvertiser
-        if (!hasAdvertisePermission() || bluetoothAdapter?.isEnabled != true || advertiser == null) {
+        if (!hasAdvertisePermission() || bluetoothAdapter?.isEnabled != true || bluetoothLeAdvertiser == null) {
             onError("Bluetooth advertising not supported or permissions not granted.")
             return
         }
@@ -52,13 +48,20 @@ class BleAdvertiserManager(private val context: Context) {
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
-            .setConnectable(true)
+            .setConnectable(false)
             .build()
+
+        val majorByte1 = (major shr 8).toByte()
+        val majorByte2 = (major and 0xFF).toByte()
+        val minorByte1 = (minor shr 8).toByte()
+        val minorByte2 = (minor and 0xFF).toByte()
+        val payload = byteArrayOf(majorByte1, majorByte2, minorByte1, minorByte2)
 
         val parcelUuid = ParcelUuid.fromString(uuidString)
         val data = AdvertiseData.Builder()
             .setIncludeDeviceName(true)
             .addServiceUuid(parcelUuid)
+            .addManufacturerData(0x004C, payload) // Standard company ID payload for Major/Minor
             .build()
 
         advertiseCallback = object : AdvertiseCallback() {
@@ -80,15 +83,13 @@ class BleAdvertiserManager(private val context: Context) {
             }
         }
 
-        advertiser.startAdvertising(settings, data, advertiseCallback)
+        bluetoothLeAdvertiser.startAdvertising(settings, data, advertiseCallback)
     }
 
     @SuppressLint("MissingPermission")
     fun stopAdvertising() {
-        val advertiser = bluetoothLeAdvertiser
-        val callback = advertiseCallback
-        if (bluetoothAdapter?.isEnabled == true && advertiser != null && callback != null) {
-            advertiser.stopAdvertising(callback)
+        if (bluetoothAdapter?.isEnabled == true && bluetoothLeAdvertiser != null && advertiseCallback != null) {
+            bluetoothLeAdvertiser.stopAdvertising(advertiseCallback)
             advertiseCallback = null
         }
     }
