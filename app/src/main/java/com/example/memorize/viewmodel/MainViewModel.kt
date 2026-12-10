@@ -81,13 +81,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectVisitRecord(record: VisitRecord) {
         _selectedVisitDetail.value = record
         vibrationManager.vibrateClick()
-        // Opcional: falar resumo da visita
         ttsManager.speak("Registo de visita: ${record.pointTitle}, na ${record.roomName}.")
     }
 
     fun clearSelectedVisitDetail() {
         _selectedVisitDetail.value = null
         vibrationManager.vibrateClick()
+    }
+
+    fun addCulturalPoint(
+        title: String,
+        roomName: String,
+        audioDescription: String,
+        reminiscenceQuestion: String,
+        major: Int,
+        minor: Int,
+        isRoom: Boolean
+    ) {
+        viewModelScope.launch {
+            culturalPointDao.insert(
+                CulturalPoint(
+                    beaconUuid = "0000FEAA-0000-1000-8000-00805F9B34FB",
+                    major = major,
+                    minor = minor,
+                    title = title,
+                    roomName = roomName,
+                    audioDescription = audioDescription,
+                    reminiscenceQuestion = reminiscenceQuestion,
+                    targetMode = if (isRoom) "ROOM" else "ALL"
+                )
+            )
+            vibrationManager.vibrateAlert()
+            ttsManager.speak("Novo emissor $title guardado com sucesso.")
+        }
     }
 
     private fun matchBeaconWithDatabase(beacons: List<BeaconInfo>) {

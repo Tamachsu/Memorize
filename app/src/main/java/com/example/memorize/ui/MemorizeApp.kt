@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -180,6 +181,9 @@ fun MemorizeApp(viewModel: MainViewModel) {
                             if (exhibit != null) {
                                 viewModel.toggleAdvertising(exhibit.major, exhibit.minor)
                             }
+                        },
+                        onAddPoint = { title, room, desc, question, major, minor, isRoom ->
+                            viewModel.addCulturalPoint(title, room, desc, question, major, minor, isRoom)
                         }
                     )
                 }
@@ -384,7 +388,6 @@ private fun formatDateFull(timestamp: Long): String {
     return sdf.format(java.util.Date(timestamp))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VisitNotebookContent(
     visitRecords: List<VisitRecord>,
@@ -459,7 +462,6 @@ fun VisitNotebookContent(
                 }
             }
         } else {
-            // Barra de Filtro de Datas (Estilo Calendário / Galeria)
             if (daysAvailable.size > 2) {
                 LazyRow(
                     modifier = Modifier
@@ -489,7 +491,6 @@ fun VisitNotebookContent(
                 }
             }
 
-            // Lista Agrupada por Dias
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -585,7 +586,6 @@ fun VisitNotebookContent(
         }
     }
 
-    // Popup Dialog para detalhes da visita
     if (selectedVisit != null) {
         val matchingPoint = culturalPoints.firstOrNull { it.id == selectedVisit.culturalPointId }
 
@@ -667,9 +667,11 @@ fun BeaconEmitterContent(
     cardColor: Color,
     accentColor: Color,
     onSelectExhibit: (CulturalPoint) -> Unit,
-    onToggleAdvertising: () -> Unit
+    onToggleAdvertising: () -> Unit,
+    onAddPoint: (String, String, String, String, Int, Int, Boolean) -> Unit
 ) {
     val selected = broadcastExhibit ?: culturalPoints.firstOrNull()
+    var showAddDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -732,13 +734,26 @@ fun BeaconEmitterContent(
             }
         }
 
-        Text(
-            text = "Escolher peça para este Emissor:",
-            color = textColor,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.Start).padding(bottom = 8.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Escolher peça para este Emissor:",
+                color = textColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Button(
+                onClick = { showAddDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Adicionar", modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Novo Emissor", fontSize = 12.sp)
+            }
+        }
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(culturalPoints) { point ->
@@ -768,5 +783,94 @@ fun BeaconEmitterContent(
                 }
             }
         }
+    }
+
+    if (showAddDialog) {
+        var title by remember { mutableStateOf("") }
+        var roomName by remember { mutableStateOf("") }
+        var description by remember { mutableStateOf("") }
+        var question by remember { mutableStateOf("") }
+        var majorStr by remember { mutableStateOf("1") }
+        var minorStr by remember { mutableStateOf("104") }
+        var isRoom by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text("Adicionar Novo Emissor / Ponto", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("É uma Sala ou um Item?")
+                        Switch(checked = isRoom, onCheckedChange = { isRoom = it })
+                    }
+                    Text(if (isRoom) "Tipo: Sala / Espaço" else "Tipo: Item / Obra", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Nome (Ex: Pintura Mona Lisa)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = roomName,
+                        onValueChange = { roomName = it },
+                        label = { Text("Nome da Sala (Ex: Sala Principal)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        label = { Text("Descrição em Áudio") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = question,
+                        onValueChange = { question = it },
+                        label = { Text("Pergunta de Memória (Opcional)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = majorStr,
+                            onValueChange = { majorStr = it },
+                            label = { Text("Major") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = minorStr,
+                            onValueChange = { minorStr = it },
+                            label = { Text("Minor") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (title.isNotBlank() && roomName.isNotBlank() && description.isNotBlank()) {
+                            val major = majorStr.toIntOrNull() ?: 1
+                            val minor = minorStr.toIntOrNull() ?: 104
+                            onAddPoint(title, roomName, description, question, major, minor, isRoom)
+                            showAddDialog = false
+                        }
+                    }
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showAddDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
