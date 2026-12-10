@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -351,6 +352,39 @@ fun MemoryModeContent(
     }
 }
 
+private fun formatDayHeader(timestamp: Long): String {
+    val visitCal = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
+    val todayCal = java.util.Calendar.getInstance()
+    val yesterdayCal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+
+    return when {
+        isSameDay(visitCal, todayCal) -> "Hoje"
+        isSameDay(visitCal, yesterdayCal) -> "Ontem"
+        else -> {
+            val ptLocale = java.util.Locale.forLanguageTag("pt-PT")
+            val sdf = java.text.SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", ptLocale)
+            val result = sdf.format(java.util.Date(timestamp))
+            result.replaceFirstChar { if (it.isLowerCase()) it.titlecase(ptLocale) else it.toString() }
+        }
+    }
+}
+
+private fun isSameDay(cal1: java.util.Calendar, cal2: java.util.Calendar): Boolean {
+    return cal1.get(java.util.Calendar.YEAR) == cal2.get(java.util.Calendar.YEAR) &&
+            cal1.get(java.util.Calendar.DAY_OF_YEAR) == cal2.get(java.util.Calendar.DAY_OF_YEAR)
+}
+
+private fun formatTime(timestamp: Long): String {
+    val sdf = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+    return sdf.format(java.util.Date(timestamp))
+}
+
+private fun formatDateFull(timestamp: Long): String {
+    val sdf = java.text.SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", java.util.Locale.getDefault())
+    return sdf.format(java.util.Date(timestamp))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VisitNotebookContent(
     visitRecords: List<VisitRecord>,
@@ -362,33 +396,188 @@ fun VisitNotebookContent(
     onSelectRecord: (VisitRecord) -> Unit,
     onDismissDialog: () -> Unit
 ) {
+    val sortedRecords = remember(visitRecords) {
+        visitRecords.sortedByDescending { it.timestamp }
+    }
+
+    val groupedVisits = remember(sortedRecords) {
+        sortedRecords.groupBy { formatDayHeader(it.timestamp) }
+    }
+
+    var selectedDayFilter by remember { mutableStateOf("Todos") }
+
+    val daysAvailable = remember(groupedVisits) {
+        listOf("Todos") + groupedVisits.keys.toList()
+    }
+
+    val displayGroupedVisits = remember(groupedVisits, selectedDayFilter) {
+        if (selectedDayFilter == "Todos") {
+            groupedVisits
+        } else {
+            groupedVisits.filterKeys { it == selectedDayFilter }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "📖 Caderno de Recordações (Histórico de Visitas)",
+            text = "📖 Caderno de Recordações",
             color = textColor,
-            fontSize = 18.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        Text(
+            text = "Organizado por dia para rever facilmente os seus passeios e memórias",
+            color = textColor.copy(alpha = 0.6f),
+            fontSize = 13.sp,
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
         if (visitRecords.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Ainda não foram registadas visitas a pontos culturais.", color = textColor.copy(alpha = 0.6f))
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "📅", fontSize = 48.sp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Ainda não foram registadas visitas.",
+                        color = textColor.copy(alpha = 0.7f),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Ao aproximar-se de um ponto cultural BLE, o histórico da sua visita surgirá aqui organizado por data.",
+                        color = textColor.copy(alpha = 0.5f),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(visitRecords) { record ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = cardColor),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp)
-                            .clickable { onSelectRecord(record) }
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(text = record.pointTitle, color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(text = "Local: ${record.roomName}", color = textColor.copy(alpha = 0.7f), fontSize = 14.sp)
+            // Barra de Filtro de Datas (Estilo Calendário / Galeria)
+            if (daysAvailable.size > 2) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(daysAvailable) { dayLabel ->
+                        val count = if (dayLabel == "Todos") visitRecords.size else groupedVisits[dayLabel]?.size ?: 0
+                        val isSelected = selectedDayFilter == dayLabel
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedDayFilter = dayLabel },
+                            label = {
+                                Text(
+                                    text = "$dayLabel ($count)",
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accentColor,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Lista Agrupada por Dias
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                displayGroupedVisits.forEach { (dayTitle, recordsInDay) ->
+                    item(key = dayTitle) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "📅  $dayTitle",
+                                color = textColor,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                color = accentColor.copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = "${recordsInDay.size} ${if (recordsInDay.size == 1) "registo" else "registos"}",
+                                    color = accentColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    items(recordsInDay, key = { it.id }) { record ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = cardColor),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectRecord(record) },
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        color = accentColor.copy(alpha = 0.1f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "📍 ${record.roomName}",
+                                            color = accentColor,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "🕒 ${formatTime(record.timestamp)}",
+                                        color = textColor.copy(alpha = 0.5f),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Text(
+                                    text = record.pointTitle,
+                                    color = textColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp
+                                )
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                Text(
+                                    text = "Toque para ver a descrição da obra e pergunta para recordar",
+                                    color = textColor.copy(alpha = 0.6f),
+                                    fontSize = 13.sp,
+                                    fontStyle = FontStyle.Italic
+                                )
+                            }
                         }
                     }
                 }
@@ -403,25 +592,60 @@ fun VisitNotebookContent(
         AlertDialog(
             onDismissRequest = onDismissDialog,
             title = {
-                Text(text = selectedVisit.pointTitle, fontWeight = FontWeight.Bold)
+                Column {
+                    Text(text = selectedVisit.pointTitle, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "📅 ${formatDateFull(selectedVisit.timestamp)}",
+                        fontSize = 12.sp,
+                        color = textColor.copy(alpha = 0.6f)
+                    )
+                }
             },
             text = {
                 Column {
-                    Text(
-                        text = "Sala / Local: ${selectedVisit.roomName}",
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = matchingPoint?.audioDescription ?: "Registo guardado no Caderno de Recordações da visita cultural."
-                    )
-                    if (matchingPoint?.reminiscenceQuestion != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        color = accentColor.copy(alpha = 0.1f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    ) {
                         Text(
-                            text = "Pergunta de Memória: \"${matchingPoint.reminiscenceQuestion}\"",
-                            fontStyle = FontStyle.Italic
+                            text = "📍 Sala / Local: ${selectedVisit.roomName}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
+                    }
+
+                    Text(
+                        text = matchingPoint?.audioDescription ?: "Registo guardado no Caderno de Recordações da sua visita cultural.",
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+
+                    if (matchingPoint?.reminiscenceQuestion != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = accentColor.copy(alpha = 0.08f)),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "🌸 Pergunta para Recordar em Família:",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = accentColor
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "\"${matchingPoint.reminiscenceQuestion}\"",
+                                    fontStyle = FontStyle.Italic,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
                     }
                 }
             },
