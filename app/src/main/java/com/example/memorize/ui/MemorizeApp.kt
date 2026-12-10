@@ -178,9 +178,7 @@ fun MemorizeApp(viewModel: MainViewModel) {
                         onSelectExhibit = { viewModel.setBroadcastExhibit(it) },
                         onToggleAdvertising = {
                             val exhibit = broadcastExhibit ?: culturalPoints.firstOrNull()
-                            if (exhibit != null) {
-                                viewModel.toggleAdvertising(exhibit.major, exhibit.minor)
-                            }
+                            viewModel.toggleAdvertising(exhibit)
                         },
                         onAddPoint = { title, room, desc, question, isRoom ->
                             viewModel.addCulturalPoint(title, room, desc, question, isRoom)

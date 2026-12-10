@@ -141,18 +141,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val closest = beacons.first() // Maior RSSI
+        if (closest.major == 0 && closest.minor == 0) return
 
         viewModelScope.launch {
             val points = allCulturalPoints.value
-            val matched = if (closest.major != 0 && closest.minor != 0) {
-                culturalPointDao.getByBeacon(
-                    uuid = "0000FEAA-0000-1000-8000-00805F9B34FB",
-                    major = closest.major,
-                    minor = closest.minor
-                ) ?: points.firstOrNull { it.major == closest.major && it.minor == closest.minor }
-            } else {
-                null
-            }
+            val matched = culturalPointDao.getByBeacon(
+                uuid = "0000FEAA-0000-1000-8000-00805F9B34FB",
+                major = closest.major,
+                minor = closest.minor
+            ) ?: points.firstOrNull { it.major == closest.major && it.minor == closest.minor }
 
             if (matched != null) {
                 if (_currentExhibit.value?.id != matched.id) {
@@ -177,8 +174,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } else {
-                _currentExhibit.value = null
-                _statusMessage.value = "A Procurar..."
+                // Novo emissor detetado que não está na base de dados do recetor!
+                // Descarregar dados via BLE GATT do emissor
+                if (closest.device != null) {
+                    _statusMessage.value = "A descarregar dados do novo emissor..."
+                    bleScanner.fetchRemoteCulturalPoint(closest.device) { downloadedPoint ->
+                        viewModelScope.launch {
+                            val finalPoint = downloadedPoint ?: CulturalPoint(
+                                beaconUuid = "0000FEAA-0000-1000-8000-00805F9B34FB",
+                                major = closest.major,
+                                minor = closest.minor,
+                                title = if (closest.isRoom) "Sala Espaço ${closest.minor}" else "Obra Cultural ${closest.minor}",
+                                roomName = if (closest.isRoom) "Nova Sala Espaço" else "Galeria de Exposição",
+                                audioDescription = "Ponto cultural detetado por proximidade.",
+                                reminiscenceQuestion = "Recorda-se de visitar este espaço ou peça?",
+                                targetMode = if (closest.isRoom) "ROOM" else "ALL"
+                            )
+
+                            val newId = culturalPointDao.insert(finalPoint)
+                            val savedPoint = finalPoint.copy(id = newId)
+
+                            if (_currentExhibit.value?.id != savedPoint.id) {
+                                _currentExhibit.value = savedPoint
+                                _statusMessage.value = "Detetado: ${savedPoint.title} (${savedPoint.roomName})"
+
+                                if (savedPoint.targetMode == "ROOM") {
+                                    vibrationManager.vibrateRoomDetected()
+                                } else {
+                                    vibrationManager.vibrateItemDetected()
+                                }
+
+                                val textToSpeak = "${savedPoint.roomName}. ${savedPoint.audioDescription}"
+                                ttsManager.speak(textToSpeak)
+
+                                visitRecordDao.insert(
+                                    VisitRecord(
+                                        culturalPointId = savedPoint.id,
+                                        pointTitle = savedPoint.title,
+                                        roomName = savedPoint.roomName
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -232,24 +271,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleAdvertising(major: Int = 1, minor: Int = 101) {
+    fun toggleAdvertising(point: CulturalPoint? = null) {
         if (_isAdvertising.value) {
             bleAdvertiser.stopAdvertising()
             _isAdvertising.value = false
-            _statusMessage.value = "Emissor de teste desligado."
+            _statusMessage.value = "Emissor desligado."
         } else {
-            bleAdvertiser.startAdvertising(
-                major = major,
-                minor = minor,
-                onSuccess = {
-                    _isAdvertising.value = true
-                    _statusMessage.value = "Emissor ativo (Major: $major, Minor: $minor)..."
-                    vibrationManager.vibrateAlert()
-                },
-                onError = { err ->
-                    _statusMessage.value = "Erro ao iniciar emissor: $err"
-                }
-            )
+            val targetPoint = point ?: _broadcastExhibit.value ?: allCulturalPoints.value.firstOrNull()
+            if (targetPoint != null) {
+                bleAdvertiser.startAdvertising(
+                    culturalPoint = targetPoint,
+                    onSuccess = {
+                        _isAdvertising.value = true
+                        _broadcastExhibit.value = targetPoint
+                        _statusMessage.value = "Emissor ativo: ${targetPoint.title} (${targetPoint.roomName})"
+                        if (targetPoint.targetMode == "ROOM") {
+                            vibrationManager.vibrateRoomDetected()
+                        } else {
+                            vibrationManager.vibrateItemDetected()
+                        }
+                    },
+                    onError = { err ->
+                        _statusMessage.value = "Erro ao iniciar emissor: $err"
+                    }
+                )
+            } else {
+                _statusMessage.value = "Nenhum ponto cultural disponível para emitir."
+            }
         }
     }
 
