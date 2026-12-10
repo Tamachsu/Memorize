@@ -37,11 +37,10 @@ fun MemorizeApp(viewModel: MainViewModel) {
     val isScanning by viewModel.bleScanner.isScanning.collectAsState()
     val isAdvertising by viewModel.isAdvertising.collectAsState()
 
-    val isBlindMode = appMode == AppMode.BLIND_MODE
-    val backgroundColor = if (isBlindMode) Color(0xFF000000) else Color(0xFFF5F5F7)
-    val cardColor = if (isBlindMode) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val textColor = if (isBlindMode) Color(0xFFFFFFFF) else Color(0xFF1D1D1F)
-    val accentColor = if (isBlindMode) Color(0xFFFFD60A) else Color(0xFF007AFF)
+    val backgroundColor = Color(0xFFF5F5F7)
+    val cardColor = Color(0xFFFFFFFF)
+    val textColor = Color(0xFF1D1D1F)
+    val accentColor = Color(0xFF007AFF)
 
     Scaffold(
         topBar = {
@@ -50,17 +49,17 @@ fun MemorizeApp(viewModel: MainViewModel) {
                     Text(
                         text = "Memorize — Guia Cultural",
                         fontWeight = FontWeight.Bold,
-                        color = if (isBlindMode) Color.White else Color.Black
+                        color = Color.Black
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (isBlindMode) Color(0xFF121212) else Color(0xFFE9EEF4)
+                    containerColor = Color(0xFFE9EEF4)
                 )
             )
         },
         bottomBar = {
             NavigationBar(
-                containerColor = if (isBlindMode) Color(0xFF121212) else Color(0xFFFFFFFF)
+                containerColor = Color(0xFFFFFFFF)
             ) {
                 NavigationBarItem(
                     icon = { Icon(Icons.Default.Home, contentDescription = "Modo Invisuais") },
@@ -252,7 +251,7 @@ fun BlindModeContent(
                     colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                     modifier = Modifier.fillMaxWidth().height(56.dp)
                 ) {
-                    Text("Repetir Áudio da Obra", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    Text("Repetir Áudio da Obra", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
