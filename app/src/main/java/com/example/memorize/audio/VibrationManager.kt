@@ -21,15 +21,32 @@ class VibrationManager(context: Context) {
     }
 
     /**
-     * Vibração dupla discreta quando se aproxima de uma obra / ponto de interesse BLE.
+     * Vibração curta (100ms) quando se aproxima de um Item / Obra de Arte.
      */
-    fun vibrateExhibitDetected() {
+    fun vibrateItemDetected() {
         if (vibrator?.hasVibrator() == true) {
-            val timings = longArrayOf(0, 120, 100, 120)
+            val effect = VibrationEffect.createOneShot(100, VibrationEffect.DEFAULT_AMPLITUDE)
+            vibrator.vibrate(effect)
+        }
+    }
+
+    /**
+     * Vibração longa (duplo pulso de ~600ms) quando se entra numa Sala / Espaço.
+     */
+    fun vibrateRoomDetected() {
+        if (vibrator?.hasVibrator() == true) {
+            val timings = longArrayOf(0, 300, 150, 300)
             val amplitudes = intArrayOf(0, VibrationEffect.DEFAULT_AMPLITUDE, 0, VibrationEffect.DEFAULT_AMPLITUDE)
             val effect = VibrationEffect.createWaveform(timings, amplitudes, -1)
             vibrator.vibrate(effect)
         }
+    }
+
+    /**
+     * Vibração discreta padrão para um ponto genérico.
+     */
+    fun vibrateExhibitDetected() {
+        vibrateItemDetected()
     }
 
     /**

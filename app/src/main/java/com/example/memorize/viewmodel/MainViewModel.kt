@@ -89,21 +89,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         vibrationManager.vibrateClick()
     }
 
+    fun vibrateTypePreview(isRoom: Boolean) {
+        if (isRoom) {
+            vibrationManager.vibrateRoomDetected()
+        } else {
+            vibrationManager.vibrateItemDetected()
+        }
+    }
+
     fun addCulturalPoint(
         title: String,
         roomName: String,
         audioDescription: String,
         reminiscenceQuestion: String,
-        major: Int,
-        minor: Int,
         isRoom: Boolean
     ) {
         viewModelScope.launch {
+            val currentPoints = allCulturalPoints.value
+            val maxMinor = currentPoints.maxOfOrNull { it.minor } ?: 100
+            val autoMinor = maxMinor + 1
+            val autoMajor = if (isRoom) 2 else 1
+
             culturalPointDao.insert(
                 CulturalPoint(
                     beaconUuid = "0000FEAA-0000-1000-8000-00805F9B34FB",
-                    major = major,
-                    minor = minor,
+                    major = autoMajor,
+                    minor = autoMinor,
                     title = title,
                     roomName = roomName,
                     audioDescription = audioDescription,
@@ -111,7 +122,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     targetMode = if (isRoom) "ROOM" else "ALL"
                 )
             )
-            vibrationManager.vibrateAlert()
+
+            if (isRoom) {
+                vibrationManager.vibrateRoomDetected()
+            } else {
+                vibrationManager.vibrateItemDetected()
+            }
+
             ttsManager.speak("Novo emissor $title guardado com sucesso.")
         }
     }
@@ -142,7 +159,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _currentExhibit.value = matched
                     _statusMessage.value = "Detetado: ${matched.title} (${matched.roomName})"
 
-                    vibrationManager.vibrateExhibitDetected()
+                    if (matched.targetMode == "ROOM") {
+                        vibrationManager.vibrateRoomDetected()
+                    } else {
+                        vibrationManager.vibrateItemDetected()
+                    }
+
                     val textToSpeak = "${matched.roomName}. ${matched.audioDescription}"
                     ttsManager.speak(textToSpeak)
 
@@ -163,7 +185,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectExhibit(point: CulturalPoint) {
         _currentExhibit.value = point
-        vibrationManager.vibrateClick()
+
+        if (point.targetMode == "ROOM") {
+            vibrationManager.vibrateRoomDetected()
+        } else {
+            vibrationManager.vibrateItemDetected()
+        }
+
         val text = "${point.roomName}. ${point.audioDescription}"
         ttsManager.speak(text)
 

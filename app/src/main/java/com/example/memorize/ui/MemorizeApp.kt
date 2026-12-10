@@ -182,8 +182,11 @@ fun MemorizeApp(viewModel: MainViewModel) {
                                 viewModel.toggleAdvertising(exhibit.major, exhibit.minor)
                             }
                         },
-                        onAddPoint = { title, room, desc, question, major, minor, isRoom ->
-                            viewModel.addCulturalPoint(title, room, desc, question, major, minor, isRoom)
+                        onAddPoint = { title, room, desc, question, isRoom ->
+                            viewModel.addCulturalPoint(title, room, desc, question, isRoom)
+                        },
+                        onVibratePreview = { isRoom ->
+                            viewModel.vibrateTypePreview(isRoom)
                         }
                     )
                 }
@@ -668,7 +671,8 @@ fun BeaconEmitterContent(
     accentColor: Color,
     onSelectExhibit: (CulturalPoint) -> Unit,
     onToggleAdvertising: () -> Unit,
-    onAddPoint: (String, String, String, String, Int, Int, Boolean) -> Unit
+    onAddPoint: (String, String, String, String, Boolean) -> Unit,
+    onVibratePreview: (Boolean) -> Unit
 ) {
     val selected = broadcastExhibit ?: culturalPoints.firstOrNull()
     var showAddDialog by remember { mutableStateOf(false) }
@@ -709,7 +713,7 @@ fun BeaconEmitterContent(
                 )
                 if (selected != null) {
                     Text(
-                        text = "${selected.roomName} (Major: ${selected.major}, Minor: ${selected.minor})",
+                        text = "${selected.roomName} | ${if (selected.targetMode == "ROOM") "🏛️ Sala (Vibração Longa)" else "🖼️ Item (Vibração Curta)"}",
                         color = textColor.copy(alpha = 0.7f),
                         fontSize = 13.sp
                     )
@@ -734,24 +738,21 @@ fun BeaconEmitterContent(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "Escolher peça para este Emissor:",
-                color = textColor,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
             Button(
                 onClick = { showAddDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor)
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Adicionar", modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Novo Emissor", fontSize = 12.sp)
+                Icon(Icons.Default.Add, contentDescription = "Adicionar", modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Novo Emissor", fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -778,7 +779,11 @@ fun BeaconEmitterContent(
                             }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Sala: ${point.roomName} | Major: ${point.major}, Minor: ${point.minor}", color = textColor.copy(alpha = 0.7f), fontSize = 13.sp)
+                        Text(
+                            text = "Sala: ${point.roomName} | ${if (point.targetMode == "ROOM") "🏛️ Sala (Vibração Longa)" else "🖼️ Item (Vibração Curta)"}",
+                            color = textColor.copy(alpha = 0.7f),
+                            fontSize = 13.sp
+                        )
                     }
                 }
             }
@@ -790,27 +795,74 @@ fun BeaconEmitterContent(
         var roomName by remember { mutableStateOf("") }
         var description by remember { mutableStateOf("") }
         var question by remember { mutableStateOf("") }
-        var majorStr by remember { mutableStateOf("1") }
-        var minorStr by remember { mutableStateOf("104") }
         var isRoom by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Adicionar Novo Emissor / Ponto", fontWeight = FontWeight.Bold) },
+            title = { Text("Adicionar Novo Emissor", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Text("Selecione o Tipo de Emissor:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("É uma Sala ou um Item?")
-                        Switch(checked = isRoom, onCheckedChange = { isRoom = it })
+                        OutlinedButton(
+                            onClick = {
+                                if (isRoom) {
+                                    isRoom = false
+                                }
+                                onVibratePreview(false)
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (!isRoom) accentColor.copy(alpha = 0.15f) else Color.Transparent
+                            ),
+                            border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
+                                brush = androidx.compose.ui.graphics.SolidColor(if (!isRoom) accentColor else Color.LightGray)
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                Text("🖼️ Item / Obra", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = textColor)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text("Vibração Curta ⚡", fontSize = 11.sp, color = accentColor, fontWeight = FontWeight.Medium)
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                if (!isRoom) {
+                                    isRoom = true
+                                }
+                                onVibratePreview(true)
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (isRoom) Color(0xFFFF9500).copy(alpha = 0.15f) else Color.Transparent
+                            ),
+                            border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(
+                                brush = androidx.compose.ui.graphics.SolidColor(if (isRoom) Color(0xFFFF9500) else Color.LightGray)
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                Text("🏛️ Sala / Espaço", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = textColor)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text("Vibração Longa 🌊", fontSize = 11.sp, color = Color(0xFFFF9500), fontWeight = FontWeight.Medium)
+                            }
+                        }
                     }
-                    Text(if (isRoom) "Tipo: Sala / Espaço" else "Tipo: Item / Obra", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
 
                     OutlinedTextField(
                         value = title,
@@ -836,29 +888,13 @@ fun BeaconEmitterContent(
                         label = { Text("Pergunta de Memória (Opcional)") },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = majorStr,
-                            onValueChange = { majorStr = it },
-                            label = { Text("Major") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = minorStr,
-                            onValueChange = { minorStr = it },
-                            label = { Text("Minor") },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         if (title.isNotBlank() && roomName.isNotBlank() && description.isNotBlank()) {
-                            val major = majorStr.toIntOrNull() ?: 1
-                            val minor = minorStr.toIntOrNull() ?: 104
-                            onAddPoint(title, roomName, description, question, major, minor, isRoom)
+                            onAddPoint(title, roomName, description, question, isRoom)
                             showAddDialog = false
                         }
                     }
