@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,14 +34,16 @@ fun MemorizeApp(viewModel: MainViewModel) {
     val broadcastExhibit by viewModel.broadcastExhibit.collectAsState()
     val culturalPoints by viewModel.allCulturalPoints.collectAsState()
     val visitRecords by viewModel.allVisits.collectAsState()
+    val selectedVisitDetail by viewModel.selectedVisitDetail.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
     val isScanning by viewModel.bleScanner.isScanning.collectAsState()
     val isAdvertising by viewModel.isAdvertising.collectAsState()
 
-    val backgroundColor = Color(0xFFF5F5F7)
-    val cardColor = Color(0xFFFFFFFF)
-    val textColor = Color(0xFF1D1D1F)
-    val accentColor = Color(0xFF007AFF)
+    val isBlindMode = appMode == AppMode.BLIND_MODE
+    val backgroundColor = if (isBlindMode) Color(0xFF000000) else Color(0xFFF5F5F7)
+    val cardColor = if (isBlindMode) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+    val textColor = if (isBlindMode) Color(0xFFFFFFFF) else Color(0xFF1D1D1F)
+    val accentColor = if (isBlindMode) Color(0xFFFFD60A) else Color(0xFF007AFF)
 
     Scaffold(
         topBar = {
@@ -49,17 +52,17 @@ fun MemorizeApp(viewModel: MainViewModel) {
                     Text(
                         text = "Memorize — Guia Cultural",
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        color = if (isBlindMode) Color.White else Color.Black
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFFE9EEF4)
+                    containerColor = if (isBlindMode) Color(0xFF121212) else Color(0xFFE9EEF4)
                 )
             )
         },
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xFFFFFFFF)
+                containerColor = if (isBlindMode) Color(0xFF121212) else Color(0xFFFFFFFF)
             ) {
                 NavigationBarItem(
                     icon = { Icon(Icons.Default.Home, contentDescription = "Modo Invisuais") },
@@ -96,7 +99,7 @@ fun MemorizeApp(viewModel: MainViewModel) {
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Barra de Estado BLE (apenas nos modos de recetor)
+            // Barra de Estado BLE
             if (appMode != AppMode.BEACON_EMITTER) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardColor),
@@ -154,8 +157,13 @@ fun MemorizeApp(viewModel: MainViewModel) {
                 AppMode.VISIT_NOTEBOOK -> {
                     VisitNotebookContent(
                         visitRecords = visitRecords,
+                        culturalPoints = culturalPoints,
+                        selectedVisit = selectedVisitDetail,
                         textColor = textColor,
-                        cardColor = cardColor
+                        cardColor = cardColor,
+                        accentColor = accentColor,
+                        onSelectRecord = { viewModel.selectVisitRecord(it) },
+                        onDismissDialog = { viewModel.clearSelectedVisitDetail() }
                     )
                 }
                 AppMode.BEACON_EMITTER -> {
@@ -251,7 +259,7 @@ fun BlindModeContent(
                     colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                     modifier = Modifier.fillMaxWidth().height(56.dp)
                 ) {
-                    Text("Repetir Áudio da Obra", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Repetir Áudio da Obra", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                 }
             }
         }
@@ -347,8 +355,13 @@ fun MemoryModeContent(
 @Composable
 fun VisitNotebookContent(
     visitRecords: List<VisitRecord>,
+    culturalPoints: List<CulturalPoint>,
+    selectedVisit: VisitRecord?,
     textColor: Color,
-    cardColor: Color
+    cardColor: Color,
+    accentColor: Color,
+    onSelectRecord: (VisitRecord) -> Unit,
+    onDismissDialog: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
@@ -368,7 +381,10 @@ fun VisitNotebookContent(
                 items(visitRecords) { record ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = cardColor),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                            .clickable { onSelectRecord(record) }
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(text = record.pointTitle, color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -379,6 +395,43 @@ fun VisitNotebookContent(
                 }
             }
         }
+    }
+
+    // Popup Dialog para detalhes da visita
+    if (selectedVisit != null) {
+        val matchingPoint = culturalPoints.firstOrNull { it.id == selectedVisit.culturalPointId }
+
+        AlertDialog(
+            onDismissRequest = onDismissDialog,
+            title = {
+                Text(text = selectedVisit.pointTitle, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "Sala / Local: ${selectedVisit.roomName}",
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = matchingPoint?.audioDescription ?: "Registo guardado no Caderno de Recordações da visita cultural."
+                    )
+                    if (matchingPoint?.reminiscenceQuestion != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Pergunta de Memória: \"${matchingPoint.reminiscenceQuestion}\"",
+                            fontStyle = FontStyle.Italic
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = onDismissDialog) {
+                    Text("Fechar")
+                }
+            }
+        )
     }
 }
 

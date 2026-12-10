@@ -46,6 +46,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _broadcastExhibit = MutableStateFlow<CulturalPoint?>(null)
     val broadcastExhibit: StateFlow<CulturalPoint?> = _broadcastExhibit.asStateFlow()
 
+    private val _selectedVisitDetail = MutableStateFlow<VisitRecord?>(null)
+    val selectedVisitDetail: StateFlow<VisitRecord?> = _selectedVisitDetail.asStateFlow()
+
     private val _isAdvertising = MutableStateFlow(false)
     val isAdvertising: StateFlow<Boolean> = _isAdvertising.asStateFlow()
 
@@ -75,6 +78,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         vibrationManager.vibrateClick()
     }
 
+    fun selectVisitRecord(record: VisitRecord) {
+        _selectedVisitDetail.value = record
+        vibrationManager.vibrateClick()
+        // Opcional: falar resumo da visita
+        ttsManager.speak("Registo de visita: ${record.pointTitle}, na ${record.roomName}.")
+    }
+
+    fun clearSelectedVisitDetail() {
+        _selectedVisitDetail.value = null
+        vibrationManager.vibrateClick()
+    }
+
     private fun matchBeaconWithDatabase(beacons: List<BeaconInfo>) {
         if (beacons.isEmpty()) {
             _currentExhibit.value = null
@@ -86,7 +101,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val points = allCulturalPoints.value
-            // Procurar correspondência exata por Major e Minor sem fallback estático
             val matched = if (closest.major != 0 && closest.minor != 0) {
                 culturalPointDao.getByBeacon(
                     uuid = "0000FEAA-0000-1000-8000-00805F9B34FB",
@@ -115,7 +129,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } else {
-                // Se nenhum beacon válido foi correspondido, mostrar "A Procurar" e não fixar item estático
                 _currentExhibit.value = null
                 _statusMessage.value = "A Procurar..."
             }
